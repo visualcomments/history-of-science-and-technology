@@ -1,0 +1,10 @@
+[
+  {
+    "text": "[p. 4] speed = 12.5 m/s",
+    "expected": {"name": "speed", "value": 12.5, "unit": "m/s", "locator": 4}
+  },
+  {
+    "text": "[p. 9] pressure = 2e3 Pa",
+    "expected": {"name": "pressure", "value": 2000, "unit": "Pa", "locator": 9}
+  }
+]
