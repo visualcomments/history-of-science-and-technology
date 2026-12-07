@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 
 USER_AGENT = "physics-ds-collect/1.0 (+https://github.com/visualcomments; educational; contact via OPENALEX_MAILTO)"
 
@@ -32,6 +32,17 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 class HttpError(RuntimeError):
     """Ошибка HTTP-запроса (без утечки секретов)."""
+
+
+class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, check_url: Callable[[str], tuple[bool, str]]):
+        self.check_url = check_url
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        allowed, reason = self.check_url(newurl)
+        if not allowed:
+            raise HttpError(f"перенаправление запрещено: {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _sleep(seconds: float) -> None:
@@ -49,6 +60,7 @@ def get(
     max_retry_after: float = 30.0,
     extra_headers: dict[str, str] | None = None,
     sleep: Any = _sleep,
+    check_redirect: Callable[[str], tuple[bool, str]] | None = None,
 ) -> bytes:
     """Выполнить GET и вернуть тело как bytes.
 
@@ -66,11 +78,14 @@ def get(
         # Разрешаем только безвредные заголовки; credentials сюда не попадают.
         headers.update(extra_headers)
 
+    open_url = urllib.request.urlopen
+    if check_redirect is not None:
+        open_url = urllib.request.build_opener(_CheckedRedirect(check_redirect)).open
     last_status: int | None = None
     for attempt in range(retries + 1):
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            with open_url(req, timeout=timeout) as resp:  # noqa: S310
                 status = getattr(resp, "status", 200)
                 if status in RETRY_STATUSES and attempt < retries:
                     last_status = status

@@ -102,6 +102,12 @@ def cmd_topics(_args: argparse.Namespace) -> int:
 
 def cmd_mass(args: argparse.Namespace) -> int:
     services = [s.strip() for s in args.services.split(",") if s.strip()]
+    if not services:
+        print(
+            json.dumps({"error": "укажите хотя бы один сервис"}, ensure_ascii=False),
+            file=sys.stderr,
+        )
+        return 2
     unknown = [s for s in services if s not in ALL_SERVICES]
     if unknown:
         print(
@@ -113,7 +119,9 @@ def cmd_mass(args: argparse.Namespace) -> int:
         return 2
 
     topics = (
-        args.topics.split(";") if args.topics else TOPIC_CATALOG.get(args.domain, [])
+        [topic.strip() for topic in args.topics.split(";") if topic.strip()]
+        if args.topics
+        else TOPIC_CATALOG.get(args.domain, [])
     )
     if not topics:
         print(
@@ -147,7 +155,8 @@ def cmd_mass(args: argparse.Namespace) -> int:
         seen.add(key)
         unique.append(row)
 
-    count = manifest.write(args.out_manifest, unique)
+    all_failed = len(errors) == len(topics) * len(services)
+    count = 0 if all_failed else manifest.write(args.out_manifest, unique)
 
     report: dict = {
         "command": "mass",
@@ -155,10 +164,15 @@ def cmd_mass(args: argparse.Namespace) -> int:
         "services": services,
         "topics": len(topics),
         "candidates": count,
-        "out_manifest": str(args.out_manifest),
+        "out_manifest": None if all_failed else str(args.out_manifest),
         "errors": errors,
         "note": "metadata-only; загрузка — только с флагом --fetch",
     }
+
+    if all_failed:
+        report["error"] = "все поисковые запросы завершились ошибкой"
+        print(json.dumps(report, ensure_ascii=False), file=sys.stderr)
+        return 2
 
     if args.fetch:
         out_dir = Path(args.out_dir)

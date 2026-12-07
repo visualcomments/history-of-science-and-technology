@@ -2,6 +2,7 @@
 
 PY ?= python3
 VENV_PY ?= $(PY)
+K ?= 5
 
 .PHONY: help search index-fetch session assignment verify serve status quotes corpus-fetch corpus-status order order-check physics-validate physics-benchmark physics-search physics-extract physics-sample-check physics-hf-pr
 
@@ -19,7 +20,7 @@ help:
 	@echo "  make status                  состояние курса и корпуса"
 	@echo "  make physics-validate FILE=records.jsonl  проверка записей физического модуля"
 	@echo "  make physics-benchmark       воспроизводимый benchmark физического модуля"
-	@echo "  make physics-search QUERY=\"...\" DOMAIN=AERO   поиск метаданных (OpenAlex/arXiv/Crossref)"
+	@echo "  make physics-search QUERY=\"...\" DOMAIN=AERO   поиск источников (SERVICE=all|openalex|arxiv|crossref|ntrs|internet_archive; EVIDENCE=3 для проверки текста; RERANK=1 для переранжирования)"
 	@echo "  make physics-extract SPEC=... MANIFEST=... DOMAIN=AERO   сбор записей из спеки"
 	@echo "  make physics-sample-check RECORDS=...   выборочная проверка записей"
 	@echo "  make physics-hf-pr RECORDS=... [PUBLISH=1]   Hub-PR физического датасета (по умолчанию dry-run)"
@@ -98,7 +99,7 @@ physics-search:
 	$(PY) physics-dataset-competition/scripts/collect.py search \
 		--service $(if $(SERVICE),$(SERVICE),all) --domain $(DOMAIN) \
 		--query "$(QUERY)" --limit $(if $(LIMIT),$(LIMIT),10) \
-		--out $(if $(PHYSICS_OUT),$(PHYSICS_OUT),$(PHYSICS_BRONZE)/candidates.jsonl)
+		--out $(if $(PHYSICS_OUT),$(PHYSICS_OUT),$(PHYSICS_BRONZE)/candidates.jsonl)$(if $(EVIDENCE), --evidence-limit $(EVIDENCE) --evidence-dir "$(PHYSICS_BRONZE)/evidence")$(if $(filter 1,$(RERANK)), --rerank-model $(if $(RERANK_MODEL),"$(RERANK_MODEL)"))
 
 physics-extract:
 	test -n "$(SPEC)" || (echo "Укажите SPEC=spec.json"; exit 1)

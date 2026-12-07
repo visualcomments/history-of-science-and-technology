@@ -29,6 +29,53 @@ python scripts/acquire_batch.py mass \
     --fetch --out-dir .local/physics-bronze
 ```
 
+## Проверка полного текста по одному запросу
+
+Из корня репозитория:
+
+```bash
+make physics-search DOMAIN=STR QUERY="aluminum fatigue" LIMIT=10 EVIDENCE=3
+```
+
+Без `EVIDENCE` поиск оставляет только метаданные. При поиске дубли по DOI
+объединяются до ограничения выдачи. Если DOI отсутствует, используются
+идентификатор и имя сервиса. В группе предпочтение отдаётся записи с
+разрешённой ссылкой на скачивание.
+
+`EVIDENCE=3` проверяет до трёх допустимых к загрузке источников и сохраняет
+их в `.local/physics-bronze/evidence/`. Для PDF с текстовым слоем нужен
+`pdftotext` из Poppler. В `full_text_evidence` сохраняются URL и хэш файла,
+а для находок — страница PDF (нумерация с 1), строка извлечённого текста и
+фрагмент. Проверка отмечает подписи, возможные строки таблиц и числа с
+известными единицами. Такие признаки нужно сверить с источником. HTML,
+сканы без текста и графики без текстового слоя автоматически не разбираются.
+
+## Переранжирование по заголовкам и аннотациям
+
+Опциональная установка зависимостей для Linux с CPU:
+
+```bash
+python3 -m venv .local/venv
+.local/venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+.local/venv/bin/python -m pip install 'sentence-transformers==5.1.2' 'transformers<5'
+```
+
+```bash
+make physics-search PY=.local/venv/bin/python DOMAIN=STR QUERY="aluminum fatigue" LIMIT=10 RERANK=1
+```
+
+`RERANK=1` оценивает до `3 × LIMIT` уникальных кандидатов, сравнивая исходный
+запрос с заголовком и аннотацией. В JSONL записывается `rerank_score` и остаются
+первые `LIMIT` работ. Если задан `EVIDENCE`, проверка полных текстов идёт
+после пересортировки. Отдельный индекс статей для этого режима не нужен.
+
+По умолчанию используется англоязычный
+[ms-marco-MiniLM-L2-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L2-v2).
+Для русскоязычных и смешанных запросов можно передать
+`RERANK_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` вместе с `RERANK=1`.
+Первый запуск требует доступа к Hugging Face или уже скачанного каталога
+совместимой модели с весами safetensors, указанного через `RERANK_MODEL`.
+
 ## Право-гейт и безопасность
 
 - Скачиваются **только** материалы с `redistributable=True` (PD / CC0 / CC-BY);

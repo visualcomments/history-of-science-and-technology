@@ -78,7 +78,10 @@ def is_allowed_url(url: str) -> tuple[bool, str]:
     """Проверить схему https и allow-list хоста."""
     if not url:
         return False, "URL отсутствует"
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False, "некорректный URL"
     if parts.scheme != "https":
         return False, f"разрешён только https, получено {parts.scheme!r}"
     host = (parts.hostname or "").lower()
@@ -95,13 +98,8 @@ def _safe_filename(candidate: dict[str, Any], url: str) -> str:
     return f"{slug}{suffix}"
 
 
-def fetch_candidate(
-    candidate: dict[str, Any],
-    *,
-    out_dir: str | Path,
-    max_bytes: int = DEFAULT_MAX_BYTES,
-) -> FetchOutcome:
-    """Загрузить одного кандидата при соблюдении прав/схемы/хоста."""
+def download_policy(candidate: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
+    """Вернуть решение о правах, URL и причину отказа (пустую при успехе)."""
     source = {
         "license": candidate.get("license"),
         "copyright_status": candidate.get("copyright_status"),
@@ -111,24 +109,26 @@ def fetch_candidate(
         "is_oa": candidate.get("is_oa"),
     }
     decision = classify(source)
+    url = str(candidate.get("oa_url") or candidate.get("source_url") or "")
     if not decision["redistributable"]:
-        return FetchOutcome(
-            service_id=candidate.get("service_id"),
-            status="skipped",
-            reason=f"не redistributable: {decision['basis']}",
-        )
+        return decision, url, f"не redistributable: {decision['basis']}"
+    _, reason = is_allowed_url(url)
+    return decision, url, reason
 
-    url = candidate.get("oa_url") or candidate.get("source_url")
-    ok, why = is_allowed_url(str(url or ""))
-    if not ok:
-        return FetchOutcome(
-            service_id=candidate.get("service_id"),
-            status="skipped",
-            reason=why,
-        )
+
+def fetch_candidate(
+    candidate: dict[str, Any],
+    *,
+    out_dir: str | Path,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+) -> FetchOutcome:
+    """Загрузить одного кандидата при соблюдении прав/схемы/хоста."""
+    decision, url, reason = download_policy(candidate)
+    if reason:
+        return FetchOutcome(candidate.get("service_id"), "skipped", reason=reason)
 
     try:
-        body = http.get(str(url), max_bytes=max_bytes)
+        body = http.get(url, max_bytes=max_bytes, check_redirect=is_allowed_url)
     except http.HttpError as exc:
         return FetchOutcome(
             service_id=candidate.get("service_id"),

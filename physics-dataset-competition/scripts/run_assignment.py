@@ -52,12 +52,12 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from physics_ds.collection import manifest as manifest_mod  # noqa: E402
-from physics_ds.collection import arxiv, crossref, openalex  # noqa: E402
 from physics_ds.collection.download import (  # noqa: E402
     fetch_candidate,
     is_allowed_url,
     write_fetch_manifest,
 )
+from physics_ds.collection.search import CORE_SERVICES, search as _run_search  # noqa: E402
 from physics_ds.extract.autofill import (  # noqa: E402
     build_spec,
     resolve_retrieved_at,
@@ -73,7 +73,7 @@ from physics_ds.validation.checks import (  # noqa: E402
 from physics_ds.validation.sampling import check_records, sample  # noqa: E402
 
 DOMAINS = ("AERO", "STR", "RADAR", "CTRL")
-SERVICES = ("openalex", "arxiv", "crossref", "all")
+SERVICES = (*CORE_SERVICES, "all")
 
 # Статусы-коды.
 EXIT_OK = 0
@@ -84,24 +84,6 @@ EXIT_INSUFFICIENT = 3
 
 def _log(step: str, payload: dict[str, Any]) -> None:
     print(json.dumps({"step": step, **payload}, ensure_ascii=False), flush=True)
-
-
-def _run_search(service: str, domain: str, query: str, limit: int) -> list[dict]:
-    """Поиск метаданных. Отдельная функция — легко подменить в тестах."""
-    if service == "openalex":
-        return openalex.search(query, domain=domain, limit=limit)
-    if service == "arxiv":
-        return arxiv.search(query, domain=domain, limit=limit)
-    if service == "crossref":
-        return crossref.search(query, domain=domain, limit=limit)
-    merged: list[dict] = []
-    for fn in (
-        openalex.search(query, domain=domain, limit=limit),
-        arxiv.search(query, domain=domain, limit=limit),
-        crossref.search(query, domain=domain, limit=limit),
-    ):
-        merged.extend(fn)
-    return merged[:limit]
 
 
 def filter_candidates(
