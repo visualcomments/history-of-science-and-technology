@@ -69,12 +69,13 @@ make physics-search PY=.local/venv/bin/python DOMAIN=STR QUERY="aluminum fatigue
 первые `LIMIT` работ. Если задан `EVIDENCE`, проверка полных текстов идёт
 после пересортировки. Отдельный индекс статей для этого режима не нужен.
 
-По умолчанию используется англоязычный
-[ms-marco-MiniLM-L2-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L2-v2).
-Для русскоязычных и смешанных запросов можно передать
-`RERANK_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` вместе с `RERANK=1`.
-Первый запуск требует доступа к Hugging Face или уже скачанного каталога
-совместимой модели с весами safetensors, указанного через `RERANK_MODEL`.
+По умолчанию используется многоязычная модель
+[mmarco-mMiniLMv2-L12-H384-v1](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1),
+подходящая для русскоязычных и смешанных запросов.
+При первом запуске веса и токенизатор (около 493 МБ) скачиваются с Hugging Face
+и сохраняются в локальном кэше. Веса в репозитории не хранятся.
+Через `RERANK_MODEL` можно выбрать другую модель или уже скачанный локальный
+каталог совместимой модели с весами safetensors.
 
 ## Право-гейт и безопасность
 

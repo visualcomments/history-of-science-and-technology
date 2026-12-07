@@ -3,7 +3,7 @@
 
 from math import isfinite
 
-DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L2-v2"
+DEFAULT_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 
 
 def _load_model(model_name: str):
