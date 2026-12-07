@@ -86,3 +86,26 @@ def test_topics_command_prints_catalog(capsys) -> None:
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert "AERO" in payload
+
+
+def test_mass_distinguishes_total_failure_from_empty_response(tmp_path, monkeypatch, capsys) -> None:
+    out = tmp_path / "cand.jsonl"
+    out.write_text('{"title": "previous run"}\n', encoding="utf-8")
+    args = [
+        "mass", "--domain", "STR", "--services", "openalex,arxiv",
+        "--topics", "fatigue", "--out-manifest", str(out),
+    ]
+
+    def unavailable(*args):
+        raise RuntimeError("сеть недоступна")
+
+    monkeypatch.setattr(acquire_batch, "_search_service", unavailable)
+    assert acquire_batch.main(args) == 2
+    report = json.loads(capsys.readouterr().err)
+    assert len(report["errors"]) == 2
+    assert report["out_manifest"] is None
+    assert json.loads(out.read_text())["title"] == "previous run"
+
+    monkeypatch.setattr(acquire_batch, "_search_service", lambda *args: [])
+    assert acquire_batch.main(args) == 0
+    assert out.read_text() == ""

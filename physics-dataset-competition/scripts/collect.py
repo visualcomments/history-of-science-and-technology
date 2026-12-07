@@ -3,16 +3,16 @@
 """CLI сбора: поиск по официальным API и право-гейтированная загрузка.
 
 Команды:
-  search  — только метаданные из OpenAlex/arXiv/Crossref в JSONL-манифест;
+  search  — только метаданные из OpenAlex/arXiv/Crossref/NASA NTRS/Internet Archive в JSONL-манифест;
   fetch   — скачать разрешённые OA-источники ЛОКАЛЬНО по манифесту.
 
 Использование:
-  python scripts/collect.py search --service openalex|arxiv|crossref|all \\
+  python scripts/collect.py search --service openalex|arxiv|crossref|ntrs|internet_archive|all \\
       --domain AERO|STR|RADAR|CTRL --query TEXT --limit 1..20 --out FILE
   python scripts/collect.py fetch --manifest FILE --out-dir DIR [--max-items N]
 
 Границы (DESIGN §5.3, §8):
-  * search — metadata-only, ничего не скачивает;
+  * search — metadata-only по умолчанию. --evidence-limit включает локальную проверку;
   * fetch — только ``redistributable=True``, только https, только allow-list OA;
   * скачанные байты — в локальную директорию (рекомендуется
     ``.local/physics-bronze/``), НИКОГДА в отслеживаемые пути git;
@@ -32,42 +32,43 @@ SRC = MODULE_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from physics_ds.collection import arxiv, crossref, manifest, openalex  # noqa: E402
+from physics_ds.collection import manifest  # noqa: E402
+from physics_ds.collection.search import ADAPTERS, search as _run_search  # noqa: E402
 from physics_ds.collection.download import (  # noqa: E402
     fetch_candidate,
     write_fetch_manifest,
 )
 
+from physics_ds.collection.evidence import attach_evidence  # noqa: E402
+from physics_ds.collection.rerank import DEFAULT_MODEL, rerank  # noqa: E402
+
 DOMAINS = ("AERO", "STR", "RADAR", "CTRL")
-SERVICES = ("openalex", "arxiv", "crossref", "all")
+SERVICES = (*ADAPTERS, "all")
 DEFAULT_OUT = ".local/physics-bronze/candidates.jsonl"
 
 
-def _run_search(service: str, domain: str, query: str, limit: int) -> list[dict]:
-    if service == "openalex":
-        return openalex.search(query, domain=domain, limit=limit)
-    if service == "arxiv":
-        return arxiv.search(query, domain=domain, limit=limit)
-    if service == "crossref":
-        return crossref.search(query, domain=domain, limit=limit)
-    if service == "all":
-        merged: list[dict] = []
-        for fn in (
-            openalex.search(query, domain=domain, limit=limit),
-            arxiv.search(query, domain=domain, limit=limit),
-            crossref.search(query, domain=domain, limit=limit),
-        ):
-            merged.extend(fn)
-        return merged[:limit]
-    raise ValueError(f"неизвестный сервис: {service!r}")
-
-
 def cmd_search(args: argparse.Namespace) -> int:
+    pool_limit = args.limit * 3 if args.rerank_model else args.limit
     try:
-        rows = _run_search(args.service, args.domain, args.query, args.limit)
+        rows = _run_search(args.service, args.domain, args.query, pool_limit)
     except Exception as exc:  # сеть/парсинг — сообщение без секретов
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
+    ranking = None
+    if args.rerank_model:
+        try:
+            rows = rerank(args.query, rows, args.rerank_model)
+        except (RuntimeError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+        ranking = {
+            "model": args.rerank_model,
+            "pool_size": len(rows),
+            "scored": sum("rerank_score" in row for row in rows),
+        }
+        rows = rows[:args.limit]
+    if args.evidence_limit:
+        attach_evidence(rows, args.query, args.evidence_limit, Path(args.evidence_dir))
     count = manifest.write(args.out, rows)
     summary = {
         "command": "search",
@@ -76,8 +77,13 @@ def cmd_search(args: argparse.Namespace) -> int:
         "query": args.query,
         "candidates": count,
         "out": str(args.out),
-        "note": "metadata-only; загрузка — только командой fetch",
+        "note": (
+            "сигналы в полном тексте требуют проверки"
+            if args.evidence_limit else "metadata-only"
+        ),
     }
+    if ranking is not None:
+        summary["rerank"] = ranking
     print(json.dumps(summary, ensure_ascii=False))
     return 0
 
@@ -116,16 +122,25 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="Сбор источников: поиск по OpenAlex/arXiv/Crossref и загрузка OA."
+        description="Сбор источников: поиск по OpenAlex/arXiv/Crossref/NASA NTRS/Internet Archive и загрузка OA."
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
-    ps = sub.add_parser("search", help="Поиск метаданных (ничего не скачивает).")
-    ps.add_argument("--service", choices=SERVICES, required=True, help="API-сервис.")
+    ps = sub.add_parser("search", help="Поиск метаданных с опциональной проверкой полного текста.")
+    ps.add_argument("--service", choices=SERVICES, required=True, help="API-сервис (all: OpenAlex, arXiv и Crossref).")
     ps.add_argument("--domain", choices=DOMAINS, required=True, help="Домен датасета.")
     ps.add_argument("--query", required=True, help="Поисковый запрос.")
     ps.add_argument("--limit", type=int, default=10, help="Число кандидатов (1..20).")
     ps.add_argument("--out", default=DEFAULT_OUT, help="JSONL-манифест для записи.")
+    ps.add_argument(
+        "--evidence-limit", type=int, default=0,
+        help="Проверить до N допустимых полных текстов (0 = только метаданные).",
+    )
+    ps.add_argument("--evidence-dir", default=".local/physics-bronze/evidence")
+    ps.add_argument(
+        "--rerank-model", nargs="?", const=DEFAULT_MODEL,
+        help="Пересортировать выдачу cross-encoder; можно указать модель или локальный каталог.",
+    )
     ps.set_defaults(func=cmd_search)
 
     pf = sub.add_parser(
@@ -154,6 +169,12 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(
                 {"error": "--limit должен быть в диапазоне 1..20"}, ensure_ascii=False
             ),
+            file=sys.stderr,
+        )
+        return 2
+    if args.command == "search" and not (0 <= args.evidence_limit <= args.limit):
+        print(
+            json.dumps({"error": "--evidence-limit должен быть от 0 до --limit"}, ensure_ascii=False),
             file=sys.stderr,
         )
         return 2
