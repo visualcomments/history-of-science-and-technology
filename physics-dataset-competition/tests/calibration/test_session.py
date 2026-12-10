@@ -4,6 +4,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 MODULE_ROOT = Path(__file__).resolve().parents[2]
 CALIBRATION = MODULE_ROOT / "calibration"
 SCRIPTS = MODULE_ROOT / "scripts"
@@ -171,6 +173,55 @@ def test_source_rejects_raw_binary_url() -> None:
 
 
 # --- sequence ---------------------------------------------------------------
+
+
+def test_final_cannot_start_a_session(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    writer = SessionWriter(path, "SESS-001")
+    with pytest.raises(ValueError, match="expert_review"):
+        writer.append(
+            role="final", timestamp=TS, source=_source(), payload={"expert_approved": True}
+        )
+    assert SessionWriter(path, "SESS-001").events == []
+
+
+def test_corrected_answer_needs_expert_approval(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    writer = SessionWriter(path, "SESS-001")
+
+    def append(role: str, **payload) -> None:
+        writer.append(role=role, timestamp=TS, source=_source(), payload=payload)
+
+    def assert_awaiting_approval() -> None:
+        report = summarize(writer.events)
+        assert report["expert_approved"] is False
+        assert report["complete"] is False
+        before = path.read_bytes()
+        with pytest.raises(ValueError, match="expert_review"):
+            append("final", expert_approved=True)
+        assert path.read_bytes() == before
+
+    append("task", prompt="Укажите температуру образца в °C.")
+    original = {"value": 25, "unit": "°C"}
+    append("agent_answer", agent_answer=original, expert_approved=True)
+    assert_awaiting_approval()
+
+    append("expert_review", expert_analysis="В таблице 35 °C.", expert_approved=False)
+    assert_awaiting_approval()
+    corrected = {"value": 35, "unit": "°C"}
+    append("correction", corrected_answer=corrected)
+    append("agent_answer", agent_answer=corrected)
+    assert_awaiting_approval()
+
+    append("expert_review", expert_analysis="Значение сверено.", expert_approved=True)
+    append("final", expert_approved=True)
+    saved = SessionWriter(path, "SESS-001").events
+    answers = [
+        e["payload"]["agent_answer"] for e in saved if e["role"] == "agent_answer"
+    ]
+    assert answers == [original, corrected]
+    assert validate_session(saved)["ok"] is True
+    assert summarize(saved)["complete"] is True
 
 
 def test_sequence_rejects_wrong_order() -> None:

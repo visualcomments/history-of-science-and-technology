@@ -430,8 +430,8 @@ class SessionWriter:
             raise ValueError(
                 "сессия уже завершена одобренным final — дописывать нельзя"
             )
-        if self._events and role == "final":
-            last = self._events[-1]
+        if role == "final":
+            last = self._events[-1] if self._events else {}
             approved = (last.get("payload") or {}).get("expert_approved") is True
             if last.get("role") != "expert_review" or not approved:
                 raise ValueError(
