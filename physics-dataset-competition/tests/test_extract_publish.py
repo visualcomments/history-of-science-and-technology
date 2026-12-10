@@ -55,6 +55,13 @@ def test_build_records_from_spec() -> None:
     assert record["source"]["copyright_status"] == "public-domain"
 
 
+def test_build_records_preserves_angle_value_and_unit() -> None:
+    records, errors = build_records(_load("spec.aero.json"))
+    assert errors == []
+    angle, = (value for value in records[0]["values"] if value["name"] == "alpha")
+    assert (angle["value"], angle["unit"]) == (4.0, "deg")
+
+
 def test_build_records_rejects_missing_bronze_hash() -> None:
     spec = _load("spec.aero.json")
     spec = dict(spec)
