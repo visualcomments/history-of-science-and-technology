@@ -1,0 +1,17 @@
+{
+  "source": {
+    "title": "Synthetic length table for testing",
+    "excerpt": "table-1#row-1 | length | 100 mm"
+  },
+  "expected": {
+    "constraints": [
+      {
+        "name": "length",
+        "value": 100,
+        "unit": "mm",
+        "tolerance": 0.5,
+        "source_ref": {"location": "table-1#row-1"}
+      }
+    ]
+  }
+}
