@@ -112,16 +112,19 @@
 
 ## Состояние корпуса (проверяйте, а не предполагайте)
 
-На 2026-09-14: **индекс опубликован** (Google Диск, версия `2026-09-13-v2`),
-**тексты `txt/*.txt` не опубликованы** — в репозитории только
-`corpus-manifest.example.json` с пустыми `url` и хэшами. Отсюда:
+С 2026-11-07: **индекс и тексты опубликованы** на Hugging Face
+(`brics-edtech/histsci-corpus`: `index.zip` и `texts.zip`, 638 файлов,
+134 896 чанков); ссылки и SHA-256 — в `index-manifest.json` и
+`corpus-manifest.json`. Отсюда:
 
-- `make corpus-fetch` скачает индекс и напишет `texts: no-url` — это ожидаемо,
-  а не поломка;
-- `make verify` вернёт **код 2** («проверить нечем»). Это не «цитаты неверны»:
-  неверны и непроверяемы — разные вещи, и путать их нельзя;
-- `make search` недоступен: семантическому поиску нужны и индекс, и рабочие
-  скрипты корпуса в `COURSE_CORPUS_ROOT/scripts/`;
+- без `COURSE_CORPUS_ROOT` корпус не установлен: `make corpus-fetch` скачает
+  оба архива (~315 МБ) и проверит хэши;
+- `make verify` без корпуса возвращает **код 2** («проверить нечем»). Это не
+  «цитаты неверны»: неверны и непроверяемы — разные вещи. С корпусом —
+  64 цитаты, 0 неудач. «0 цитат» обёртка тоже считает кодом 2, а не успехом;
+- `make search` требует корпус **и** пакеты `numpy`, `fastembed`
+  (их импортирует `COURSE_CORPUS_ROOT/scripts/rag_search.py`);
+- `make serve` недоступен: `scripts/rag_api.py` в архивы не входит;
 - работают без корпуса: `make session n=NN`, `make assignment n=NN`,
   `make order`, `syllabus.md`, `lectures/`, `citations.md`,
   `verification/REPORT.md`;

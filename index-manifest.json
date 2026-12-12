@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "index_version": "2026-11-07",
- "note": "Индекс корпуса курса «Право интеллектуальной собственности», пересобран на GPU (sentence-transformers + torch/CUDA): 427 файлов -> 59 768 чанков (1400/140). Точный косинусный поиск (annoy недоступен на Windows; rag_search.py автоматически использует embeddings.npy). В index.zip также включены рабочие скрипты корпуса (scripts/rag_search.py, scripts/verify_quotes.py), необходимые для make search и make verify.",
+ "note": "Индекс корпуса курса «История и философия науки и технологий», версия 2026-11-07: 638 файлов -> 134 896 чанков (1400/140), точный косинусный поиск (embeddings.npy). В index.zip также включены рабочие скрипты корпуса (scripts/rag_search.py, scripts/verify_quotes.py), необходимые для make search и make verify.",
  "archive": {
   "filename": "index.zip",
   "size_bytes": 254342858,
