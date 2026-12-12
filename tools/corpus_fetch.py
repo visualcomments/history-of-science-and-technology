@@ -235,15 +235,29 @@ def find_tree_root(unpack, kind):
 # Install
 # --------------------------------------------------------------------------
 def install_dir(src, dst):
-    """Install atomically: move the old aside, then move the new in."""
+    """Install atomically: move the old aside, move the new in, drop the old.
+
+    The backup lives only while the new tree is moved in: if that fails, the
+    old tree is restored; once it succeeds, the backup is removed. At rest the
+    root holds exactly one copy — a leftover ``*_old`` doubled the corpus on
+    disk after every ``--force`` (index_fetch.py fixed the same leak before).
+    """
     bak = dst + "_old"
     shutil.rmtree(bak, ignore_errors=True)
-    if os.path.exists(dst):
+    had_old = os.path.exists(dst)
+    if had_old:
         os.rename(dst, bak)
     try:
-        os.rename(src, dst)
-    except OSError:
-        shutil.move(src, dst)
+        try:
+            os.rename(src, dst)
+        except OSError:
+            shutil.move(src, dst)
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        if had_old:
+            os.rename(bak, dst)
+        raise
+    shutil.rmtree(bak, ignore_errors=True)
 
 
 def fetch_artifact(label, url, manifest, root, kind, subdir, dest_name):
@@ -289,11 +303,14 @@ def fetch_artifact(label, url, manifest, root, kind, subdir, dest_name):
             print("  структурная проверка пройдена (хэшем НЕ проверялось)")
 
         src = find_tree_root(unpack, kind)
-        os.makedirs(target if not os.path.exists(target) else os.path.dirname(target), exist_ok=True)
-        if subdir:
-            # Index installs wholesale into <root>/index/.
-            pass
-        install_dir(src, target)
+        # Only the parent: creating <root>/<dest> itself here made install_dir
+        # back up an empty folder and leave index_old/, txt_old/ behind.
+        os.makedirs(root, exist_ok=True)
+        try:
+            install_dir(src, target)
+        except OSError as e:
+            print("  ОШИБКА установки: %s: %s (прежняя версия сохранена)" % (type(e).__name__, e))
+            return "install-failed"
 
         # The index archive ships the corpus working scripts (rag_search.py,
         # verify_quotes.py). They belong in <root>/scripts/, not index/.
