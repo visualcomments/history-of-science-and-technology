@@ -3,6 +3,10 @@
 
 Поиск работ: ``https://api.openalex.org/works``. ``OPENALEX_MAILTO``
 подставляется только если задан в окружении (вежливый пул, не секрет).
+``OPENALEX_API_KEY`` (необязательный, секрет) увеличивает дневной лимит;
+он берётся только из окружения и уходит заголовком
+``Authorization: Bearer``, а не параметром URL, поэтому не попадает в
+сообщения об ошибках и манифесты. Проверка ключа — ``scripts/check_keys.py``.
 
 Кандидат нормализуется в общий формат манифеста (см. ``manifest.py``):
 title, DOI, year, ``oa_url`` (best_oa_location), license, source URL.
@@ -37,6 +41,18 @@ _LICENSE_MAP = {
 def _mailto() -> str | None:
     value = os.environ.get("OPENALEX_MAILTO", "").strip()
     return value or None
+
+
+def api_key() -> str | None:
+    """Ключ OpenAlex из окружения (или ``None``). Значение не печатать."""
+    value = os.environ.get("OPENALEX_API_KEY", "").strip()
+    return value or None
+
+
+def auth_headers(key: str | None = None) -> dict[str, str] | None:
+    """Заголовок авторизации OpenAlex, если ключ задан."""
+    key = key or api_key()
+    return {"Authorization": f"Bearer {key}"} if key else None
 
 
 def _invert_abstract(inv: Any) -> str | None:
@@ -102,7 +118,7 @@ def search(
     contact = mailto or _mailto()
     if contact:
         params["mailto"] = contact
-    body = get(BASE_URL, params=params)
+    body = get(BASE_URL, params=params, extra_headers=auth_headers())
     payload = json.loads(body.decode("utf-8"))
     results = payload.get("results") or []
     out: list[dict[str, Any]] = []

@@ -106,6 +106,8 @@ python physics-dataset-competition/scripts/collect.py search \
 - `search` — **только метаданные**, ничего не скачивает;
 - можно выставить `OPENALEX_MAILTO` / `CROSSREF_MAILTO` (вежливый пул API);
   это не секреты, но и не обязательны;
+- необязательный `OPENALEX_API_KEY` поднимает дневной лимит OpenAlex;
+  проверка всех ключей без вывода значений — `make physics-keys ONLINE=1`;
 - arXiv-клиент соблюдает паузу 3 с **между** страницами, один запрос не спит;
 - **Crossref не даёт права на полный текст** — его кандидаты почти всегда
   `metadata-only` и не скачиваются.

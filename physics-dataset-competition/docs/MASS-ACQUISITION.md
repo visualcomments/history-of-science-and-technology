@@ -58,6 +58,21 @@ Workflow `.github/workflows/mass-acquisition.yml` по расписанию со
 | `OPENALEX_MAILTO` | repo **variable** | Контактный email для вежливого пула OpenAlex (не секрет) |
 | `HF_TOKEN` | repo **secret** | Публикация датасета на Hugging Face (уже настроен) |
 | `CROSSREF_MAILTO` | repo variable (опц.) | Контактный email для Crossref polite pool |
+| `OPENALEX_API_KEY` | **secret** (опц.) | Ключ OpenAlex: дневной лимит ×10, постраничный обход дальше первой страницы. Передаётся заголовком `Authorization: Bearer`, в URL и манифесты не попадает |
+
+### Проверка ключей
+
+Перед сбором и перед публикацией проверьте ключи (значения не печатаются):
+
+```bash
+make physics-keys                          # заданы ли, нет ли кавычек/пробелов
+make physics-keys ONLINE=1                 # + бесплатный запрос: OpenAlex /rate-limit, HF whoami
+make physics-keys ONLINE=1 REQUIRE=HF_TOKEN   # перед публикацией в Hub
+```
+
+Коды: `0` — в порядке, `1` — ключ отклонён/не активирован/испорчен,
+`2` — нет обязательной переменной, `3` — сервис недоступен. Для HF
+печатается роль токена: с ролью `read` PR в датасет не создать.
 
 Установка (без вывода значения в лог):
 
