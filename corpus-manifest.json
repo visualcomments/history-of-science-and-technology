@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "version": "2026-11-07",
- "note": "Корпус курса «Право интеллектуальной собственности»: расширение до 427 файлов. Тексты: договоры (официальные, не объекты АП), Wikipedia (CC BY-SA 4.0), PD-трактаты (Gutenberg/Internet Archive), OA-статьи (CC BY/BY-SA), судебная практика (GPL-3.0 датасеты). Провенанс — PROVENANCE.md.",
+ "note": "Корпус курса «История и философия науки и технологий», версия 2026-11-07: 638 текстов (Gutenberg PD, Wikipedia en/ru CC BY-SA, DOAJ CC BY/BY-SA). Архив texts.zip — Hugging Face brics-edtech/histsci-corpus. Провенанс — PROVENANCE.md.",
  "archive": {
   "filename": "texts.zip",
   "size_bytes": 60796493,
