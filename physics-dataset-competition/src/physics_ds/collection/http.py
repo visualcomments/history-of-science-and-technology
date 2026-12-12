@@ -5,13 +5,13 @@
 повтор при транзиентных 429/5xx с учётом ``Retry-After``.
 
 Жёсткие границы (DESIGN §5.3, §8):
-  * никаких заголовков с credentials/токенами;
+  * credentials передаёт только вызывающий код, только из окружения и только
+    заголовком ``Authorization`` (не в URL); модуль их не печатает;
   * никакого обхода robots.txt, paywall или капчи;
   * только https для загрузки тела (проверяется вызывающим кодом);
   * ограничение размера защищает от случайной выкачки гигантских файлов.
 
-Модуль не логирует URL с параметрами авторизации (их тут и не бывает) и не
-печатает тела ответов.
+Модуль не логирует query-строку URL и заголовки и не печатает тела ответов.
 """
 
 from __future__ import annotations
@@ -31,7 +31,15 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class HttpError(RuntimeError):
-    """Ошибка HTTP-запроса (без утечки секретов)."""
+    """Ошибка HTTP-запроса (без утечки секретов).
+
+    ``status`` — HTTP-код (``None`` для сетевых ошибок и превышения лимита),
+    чтобы вызывающий код отличал 401/403 от прочих сбоев.
+    """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def _sleep(seconds: float) -> None:
@@ -63,7 +71,7 @@ def get(
 
     headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
     if extra_headers:
-        # Разрешаем только безвредные заголовки; credentials сюда не попадают.
+        # Сюда может прийти Authorization из окружения; заголовки не логируются.
         headers.update(extra_headers)
 
     last_status: int | None = None
@@ -87,7 +95,9 @@ def get(
             if exc.code in RETRY_STATUSES and attempt < retries:
                 _sleep(_retry_delay(exc, attempt, max_retry_after, sleep))
                 continue
-            raise HttpError(f"HTTP {exc.code} для {_redact(url)}") from None
+            raise HttpError(
+                f"HTTP {exc.code} для {_redact(url)}", status=exc.code
+            ) from None
         except urllib.error.URLError as exc:
             if attempt < retries:
                 _sleep(sleep(min(2.0**attempt, max_retry_after)))
@@ -97,7 +107,8 @@ def get(
             ) from None
 
     raise HttpError(
-        f"не удалось получить {_redact(url)} (последний статус {last_status})"
+        f"не удалось получить {_redact(url)} (последний статус {last_status})",
+        status=last_status,
     )
 
 

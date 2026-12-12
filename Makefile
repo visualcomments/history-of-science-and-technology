@@ -3,7 +3,7 @@
 PY ?= python3
 VENV_PY ?= $(PY)
 
-.PHONY: help search index-fetch session assignment verify serve status quotes corpus-fetch corpus-status order order-check physics-validate physics-benchmark physics-search physics-extract physics-sample-check physics-hf-pr
+.PHONY: help search index-fetch session assignment verify serve status quotes corpus-fetch corpus-status order order-check physics-validate physics-benchmark physics-search physics-extract physics-sample-check physics-hf-pr physics-keys
 
 help:
 	@echo "Цели:"
@@ -19,6 +19,7 @@ help:
 	@echo "  make status                  состояние курса и корпуса"
 	@echo "  make physics-validate FILE=records.jsonl  проверка записей физического модуля"
 	@echo "  make physics-benchmark       воспроизводимый benchmark физического модуля"
+	@echo "  make physics-keys [ONLINE=1] [REQUIRE=HF_TOKEN]   проверка ключей API (значения не печатаются)"
 	@echo "  make physics-search QUERY=\"...\" DOMAIN=AERO   поиск метаданных (OpenAlex/arXiv/Crossref)"
 	@echo "  make physics-extract SPEC=... MANIFEST=... DOMAIN=AERO   сбор записей из спеки"
 	@echo "  make physics-sample-check RECORDS=...   выборочная проверка записей"
@@ -90,6 +91,9 @@ physics-benchmark:
 # токен HF — только из окружения HF_TOKEN; секреты и raw-файлы не коммитятся.
 # Цели запускаются в Linux CI: mkdir -p создаёт выходные каталоги безопасно.
 PHYSICS_BRONZE ?= .local/physics-bronze
+
+physics-keys:
+	$(PY) physics-dataset-competition/scripts/check_keys.py $(if $(ONLINE),--online) $(if $(REQUIRE),--require $(REQUIRE))
 
 physics-search:
 	test -n "$(QUERY)" || (echo "Укажите QUERY=\"...\""; exit 1)
