@@ -68,6 +68,8 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"
     ),
+    # электронные адреса: маскируются так же, как иные секреты
+    re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"),
 )
 _REDACTED = "[REDACTED]"
 _SENSITIVE_KEYS = re.compile(
@@ -82,17 +84,41 @@ def redact_text(text: str) -> str:
     return text
 
 
+def _is_secret_key(key: str) -> bool:
+    """Проверить, что ключ словаря сам является секретом (токен, e-mail и т.п.)."""
+    return any(p.search(key) for p in _SECRET_PATTERNS)
+
+
 def redact_tree(value: Any) -> Any:
     """Рекурсивно редактировать секреты (в т.ч. по чувствительным ключам)."""
     if isinstance(value, str):
         return redact_text(value)
     if isinstance(value, dict):
         out: dict[str, Any] = {}
+        redacted_suffix = 0
         for key, item in value.items():
-            if isinstance(key, str) and _SENSITIVE_KEYS.search(key):
-                out[key] = _REDACTED if item not in (None, "") else item
-            else:
-                out[key] = redact_tree(item)
+            redacted_key: Any = key
+            if isinstance(key, str):
+                if _is_secret_key(key):
+                    # Ключ сам является секретом (токен, e-mail и т.п.):
+                    # заменяем ключ, учитывая возможные коллизии.
+                    redacted_key = _REDACTED
+                    while redacted_key in out:
+                        redacted_suffix += 1
+                        redacted_key = f"{_REDACTED}_{redacted_suffix}"
+                    out[redacted_key] = redact_tree(item)
+                    continue
+                if _SENSITIVE_KEYS.search(key):
+                    out[key] = _REDACTED if item not in (None, "") else item
+                    continue
+            # Обычные ключи тоже могут столкнуться с уже заредектированными
+            # ключами (например, если в исходном словаре есть ключ "[REDACTED]").
+            if redacted_key in out:
+                suffix = 1
+                while f"{redacted_key}_{suffix}" in out:
+                    suffix += 1
+                redacted_key = f"{redacted_key}_{suffix}"
+            out[redacted_key] = redact_tree(item)
         return out
     if isinstance(value, list):
         return [redact_tree(item) for item in value]
@@ -717,9 +743,13 @@ def summarize_results(results: Iterable[HarnessResult]) -> dict[str, Any]:
 
 
 def build_report(results: Iterable[HarnessResult]) -> dict[str, Any]:
-    """Полный отчёт по прогону: сводка + per-case статус. Без системного времени."""
+    """Полный отчёт по прогону: сводка + per-case статус. Без системного времени.
+
+    Весь отчёт редектируется перед возвратом, чтобы секреты и e-mail не просочились
+    ни в --report, ни в сравнение при replay, ни в stdout-отчёт.
+    """
     results = list(results)
-    return {
+    return redact_tree({
         "harness": "calibration-harness/1.0.0",
         "summary": summarize_results(results),
         "cases": [
@@ -732,7 +762,7 @@ def build_report(results: Iterable[HarnessResult]) -> dict[str, Any]:
             }
             for r in results
         ],
-    }
+    })
 
 
 __all__ = [
