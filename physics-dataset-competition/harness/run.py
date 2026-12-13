@@ -37,6 +37,7 @@ from core import (  # noqa: E402
     build_report,
     deterministic_id,
     load_cases,
+    redact_tree,
     run_case,
     validate_case,
 )
@@ -160,22 +161,43 @@ def _write_outputs(
                 "kind": "case_result",
                 "result_id": deterministic_id({"case_id": r.case_id}),
                 "case_id": r.case_id,
+                "stage": "case_result",
+                "status": "ok" if r.passed else "failed",
+                "reason": (
+                    "все автопроверки пройдены"
+                    if r.passed
+                    else (r.errors[0] if r.errors else "не пройдены автопроверки")
+                ),
                 "passed": r.passed,
                 "needs_expert_approval": r.needs_expert_approval,
             }
-            events.append(base)
+            events.append(redact_tree(base))
             for round_rec in r.rounds:
+                round_ok = not round_rec.errors
                 events.append(
-                    {
-                        "kind": "round",
-                        "result_id": base["result_id"],
-                        "case_id": r.case_id,
-                        "round": round_rec.round_no,
-                        "prompt": round_rec.prompt,
-                        "answer": round_rec.answer,
-                        "errors": round_rec.errors,
-                        "feedback": round_rec.feedback,
-                    }
+                    redact_tree(
+                        {
+                            "kind": "round",
+                            "result_id": base["result_id"],
+                            "case_id": r.case_id,
+                            "stage": "round",
+                            "status": "ok" if round_ok else "failed",
+                            "reason": (
+                                "автопроверка пройдена"
+                                if round_ok
+                                else (
+                                    round_rec.errors[0]
+                                    if round_rec.errors
+                                    else "ошибка автопроверки"
+                                )
+                            ),
+                            "round": round_rec.round_no,
+                            "prompt": round_rec.prompt,
+                            "answer": round_rec.answer,
+                            "errors": round_rec.errors,
+                            "feedback": round_rec.feedback,
+                        }
+                    )
                 )
         _dump_jsonl(events_path, events)
     if report_path is not None:
@@ -247,6 +269,9 @@ def cmd_replay(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return EXIT_CONFIG
+        # Нормализуем эталон тем же редектором, что и отчёт повторного запуска, чтобы
+        # секреты и e-mail не создавали ложных расхождений при сравнении.
+        baseline = redact_tree(baseline)
         if args.responses:
             from adapters import RecordingAdapter
 
