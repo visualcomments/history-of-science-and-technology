@@ -7,7 +7,8 @@
   * ``run``            — прогнать кейсы через адаптер (recording|command);
   * ``replay``         — повторно исполнить кейсы и сверить с эталонным
                          отчётом (детерминизм структуры);
-  * ``report``         — сводка по отчёту/результатам.
+  * ``report``         — сводка по отчёту/результатам;
+  * ``review``         — применить решение эксперта к одной записи.
 
 Коды возврата: 0 — успех (все кейсы прошли), 1 — ошибки валидации/прогона,
 2 — неверная конфигурация/недоступные файлы.
@@ -37,6 +38,7 @@ from core import (  # noqa: E402
     build_report,
     deterministic_id,
     load_cases,
+    review_record,
     run_case,
     validate_case,
 )
@@ -351,6 +353,27 @@ def cmd_report(args: argparse.Namespace) -> int:
     return EXIT_OK if s.get("failed", 0) == 0 else EXIT_VALIDATION
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    try:
+        candidate = json.loads(Path(args.record).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"ошибка чтения записи: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        reviewed = review_record(
+            candidate,
+            decision=args.decision,
+            comment=args.comment,
+            reviewer_role_id=args.reviewer_role_id,
+            checked_at=args.checked_at,
+        )
+    except ValueError as exc:
+        print(f"ошибка ревью: {exc}", file=sys.stderr)
+        return EXIT_VALIDATION
+    print(json.dumps(reviewed, ensure_ascii=not sys.stdout.isatty(), sort_keys=True))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="harness/run.py",
@@ -427,6 +450,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("report", help="JSON-отчёт (выход run --report)")
     p_rep.add_argument("--json", action="store_true", help="машиночитаемый вывод")
     p_rep.set_defaults(func=cmd_report)
+
+    p_review = sub.add_parser("review", help="принять или отклонить запись, вывод в JSONL")
+    p_review.add_argument("decision", choices=("approve", "reject"))
+    p_review.add_argument("record", help="JSON-файл с одним кандидатом")
+    p_review.add_argument("--comment", required=True, help="комментарий эксперта")
+    p_review.add_argument("--reviewer-role-id", required=True, help="роль эксперта")
+    p_review.add_argument("--checked-at", required=True, help="время ревью в ISO 8601")
+    p_review.set_defaults(func=cmd_review)
 
     return ap
 

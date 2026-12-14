@@ -19,7 +19,9 @@ import hashlib
 import json
 import math
 import re
+from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Protocol
 
@@ -393,6 +395,47 @@ def validate_record(rec: Any) -> list[str]:
     return errors
 
 
+def review_record(
+    candidate: dict[str, Any],
+    *,
+    decision: str,
+    comment: str,
+    reviewer_role_id: str,
+    checked_at: str,
+) -> dict[str, Any]:
+    """Применить явное решение эксперта к копии кандидата с координатами."""
+    errors = validate_record(candidate)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if candidate["validation"]["status"] in ("accepted", "rejected"):
+        raise ValueError("Решение уже принято. Для исправления нужна новая запись.")
+    if decision not in ("approve", "reject"):
+        raise ValueError("Укажите approve или reject.")
+    agent = candidate["provenance"]["agent_role_id"]
+    if not isinstance(agent, str) or not agent.strip():
+        raise ValueError("Нужен provenance.agent_role_id.")
+    reviewer_role_id = reviewer_role_id.strip()
+    if not reviewer_role_id or reviewer_role_id == agent.strip():
+        raise ValueError("Проверяющий должен отличаться от агента, создавшего запись.")
+    if not comment.strip():
+        raise ValueError("Нужен комментарий эксперта.")
+    try:
+        timestamp = datetime.fromisoformat(checked_at)
+    except ValueError:
+        raise ValueError("Укажите checked_at в формате ISO 8601.") from None
+    if timestamp.tzinfo is None:
+        raise ValueError("Укажите checked_at в формате ISO 8601 с часовым поясом.")
+
+    reviewed = deepcopy(candidate)
+    reviewed["validation"] = {
+        "status": "accepted" if decision == "approve" else "rejected",
+        "checked_by_role_id": redact_text(reviewer_role_id),
+        "checked_at": checked_at,
+        "notes": redact_text(comment),
+    }
+    return reviewed
+
+
 # --- физическая проверка ответа против expected -------------------------------
 
 
@@ -752,6 +795,7 @@ __all__ = [
     "load_cases",
     "redact_text",
     "redact_tree",
+    "review_record",
     "run_case",
     "summarize_results",
     "validate_case",

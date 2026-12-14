@@ -9,6 +9,7 @@ CLI:
 
 Инварианты безопасности (DESIGN §7, §8):
   * публикуются ТОЛЬКО записи с ``rights.redistributable is True``;
+  * отклонённые экспертом записи остаются в исходном JSONL и не входят в PR;
   * схема и домены проверяются ДО любого сетевого вызова;
   * токен читается из ``HF_TOKEN`` и НИКОГДА не печатается/не логируется;
   * ``--dry-run`` не делает сети и печатает JSON-план (число записей, SHA256,
@@ -188,6 +189,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
+    # Исключаем и исходный черновик с тем же ID до проверки значений и единиц.
+    rejected_ids = {
+        r["record_id"]
+        for r in records
+        if isinstance(r.get("record_id"), str)
+        and isinstance(r.get("validation"), dict)
+        and r["validation"].get("status") == "rejected"
+    }
+    records = [
+        r for r in records
+        if not isinstance(r.get("record_id"), str) or r["record_id"] not in rejected_ids
+    ]
     errors = validate_for_publish(records)
     if errors:
         print(json.dumps({"errors": errors}, ensure_ascii=False), file=sys.stderr)
