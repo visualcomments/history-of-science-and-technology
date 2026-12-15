@@ -15,9 +15,11 @@ import pytest
 
 MODULE_ROOT = Path(__file__).resolve().parents[1]
 SRC = MODULE_ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
+for root in (MODULE_ROOT, SRC):
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
 
+from harness.core import validate_record as validate_harness_record  # noqa: E402
 from physics_ds.extract import autofill  # noqa: E402
 from physics_ds.extract.record_builder import build_records  # noqa: E402
 
@@ -200,6 +202,26 @@ def test_resolve_retrieved_at_explicit_wins(monkeypatch) -> None:
 
 
 # --- интеграция с record_builder ---------------------------------------------
+
+
+def test_text_locations_survive_record_build(tmp_path: Path) -> None:
+    # Одинаковые значения на разных строках распознанного текста.
+    source = tmp_path / "ocr.txt"
+    source.write_bytes(b"speed 40.0 m/s\r\n\r\nspeed 40.0 m/s\r\n")
+    row = _row_for_fixture(str(source))
+    spec, _ = autofill.build_spec_from_row(
+        row, domain="AERO", agent_role_id="agent", retrieved_at="2026-10-05T00:00:00Z"
+    )
+    assert spec is not None
+    records, errors = build_records(spec)
+    assert errors == []
+    (record,) = records
+    assert validate_harness_record(record) == []
+    assert record["validation"]["status"] == "unchecked"
+    assert [v["source_ref"]["location"] for v in record["values"]] == [
+        f"sha256:{row['sha256']}#L1",
+        f"sha256:{row['sha256']}#L3",
+    ]
 
 
 def test_spec_is_consumable_by_record_builder() -> None:
