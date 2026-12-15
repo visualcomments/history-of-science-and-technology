@@ -1,0 +1,37 @@
+{
+  "case_id": "b4-graph-speed",
+  "schema_version": "1.0.0",
+  "domain": "AERO",
+  "split": "test",
+  "license": "GPL-3.0-or-later",
+  "source": {
+    "source_type": "dataset",
+    "title": "Синтетический график скорости от времени",
+    "rights": {
+      "reusable": true,
+      "redistributable": true,
+      "basis": "Учебный пример создан для теста, внешние данные не использованы."
+    },
+    "excerpt": "Рисунок 2. Ось x — время (s), ось y — скорость (m/s). Точки (x, y) пронумерованы слева направо с 1.\nСерия A: (0, 0), (2, 4), (4, 8).\nСерия B: (0, 0), (2, 6), (4, 12)."
+  },
+  "prompt": "На рисунке 2 найдите скорость (speed) для серии B при времени 2 s. Укажите значение, единицу и координаты точки в источнике.",
+  "expected": {
+    "constraints": [
+      {
+        "name": "speed",
+        "value": 6,
+        "unit": "m/s",
+        "source_ref": {
+          "location": "physics-dataset-competition/tests/fixtures/graph_case.json#figure=2&axis=y&series=B&point=2",
+          "note": "figure — номер рисунка, axis — ось считываемой величины, series — метка из легенды, point — номер точки внутри серии с 1."
+        }
+      }
+    ]
+  },
+  "expert_notes": "При x = 2 s проверьте вторую точку серии B. У серии A при том же времени другая скорость.",
+  "provenance": {
+    "activity": "digitize",
+    "method": "manual",
+    "sha256": "07b058500123e7faad2f20d61d371f443473addb165c89cb13b03f0feb23151e"
+  }
+}
