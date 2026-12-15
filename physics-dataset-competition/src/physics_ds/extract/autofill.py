@@ -137,13 +137,19 @@ def _normalize_unit(raw: str) -> str:
     return unit
 
 
-def extract_numbers(text: str) -> list[dict[str, Any]]:
+def extract_numbers(
+    text: str, *, source_sha256: str | None = None
+) -> list[dict[str, Any]]:
     """Детерминированно предложить числовые факты из текста.
 
     Возвращает список ``{name, value, unit, uncertainty_kind, context}``.
+    При наличии SHA-256 источника добавляет ``source_ref.location`` с номером
+    строки начала числа (с единицы), без локального пути к файлу.
     Это ПРЕДЛОЖЕНИЕ регулярки, а не проверенный факт.
     """
     proposals: list[dict[str, Any]] = []
+    line = 1
+    previous_start = 0
     for match in _NUM_UNIT_RE.finditer(text):
         num_raw, unit_raw = match.group(1), match.group(2)
         unit = _normalize_unit(unit_raw)
@@ -156,15 +162,18 @@ def extract_numbers(text: str) -> list[dict[str, Any]]:
             continue
         if value.is_integer():
             value = int(value)
-        proposals.append(
-            {
-                "name": _context_name(match.start(), text),
-                "value": value,
-                "unit": unit,
-                "uncertainty_kind": "unknown",
-                "context": text[max(0, match.start() - 30) : match.end() + 30].strip(),
-            }
-        )
+        proposal: dict[str, Any] = {
+            "name": _context_name(match.start(), text),
+            "value": value,
+            "unit": unit,
+            "uncertainty_kind": "unknown",
+            "context": text[max(0, match.start() - 30) : match.end() + 30].strip(),
+        }
+        if source_sha256:
+            line += text.count("\n", previous_start, match.start())
+            previous_start = match.start()
+            proposal["source_ref"] = {"location": f"sha256:{source_sha256}#L{line}"}
+        proposals.append(proposal)
     return proposals
 
 
@@ -256,7 +265,7 @@ def build_spec_from_row(
         note = f"{read_reason}; values пуст — заполните вручную по первоисточнику"
         status = "needs-agent-review"
     else:
-        values = extract_numbers(text)
+        values = extract_numbers(text, source_sha256=sha256)
         conditions = extract_conditions(text)
         if not values:
             return None, {
