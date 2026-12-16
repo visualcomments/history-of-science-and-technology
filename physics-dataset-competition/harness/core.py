@@ -396,6 +396,62 @@ def validate_record(rec: Any) -> list[str]:
 # --- физическая проверка ответа против expected -------------------------------
 
 
+# Таблица соответствия обозначений единиц (ГОСТ 8.417 → латиница).
+# Нужна, чтобы «5 МПа» и «5 MPa» считались одним и тем же, а «кПа» и «Па» — нет.
+# Регистр не различается: «кпа» == «кПа» == «kPa».
+_UNIT_ALIASES = {
+    "м/с": "m/s",
+    "м/с2": "m/s2",
+    "м/с²": "m/s²",
+    "м": "m",
+    "мм": "mm",
+    "см": "cm",
+    "км": "km",
+    "кг": "kg",
+    "г": "g",
+    "с": "s",
+    "мс": "ms",
+    "мин": "min",
+    "ч": "h",
+    "н": "n",
+    "кн": "kn",
+    "н·м": "n·m",
+    "па": "pa",
+    "кпа": "kpa",
+    "мпа": "mpa",
+    "гпа": "gpa",
+    "дж": "j",
+    "кдж": "kj",
+    "вт": "w",
+    "квт": "kw",
+    "в": "v",
+    "мв": "mv",
+    "а": "a",
+    "ма": "ma",
+    "ом": "ohm",
+    "гц": "hz",
+    "кгц": "khz",
+    "мгц": "mhz",
+    "к": "k",
+    "рад": "rad",
+    "рад/с": "rad/s",
+    "град": "deg",
+    "°c": "°c",
+    "%": "%",
+}
+
+
+def normalize_unit(unit: Any) -> str:
+    """Привести обозначение единицы к каноническому виду для сравнения.
+
+    Снимает пробелы, приводит регистр и заменяет кириллические обозначения
+    на латинские по таблице :data:`_UNIT_ALIASES`. Неизвестные строки
+    возвращаются как есть — сравнение остаётся строгим.
+    """
+    text = " ".join(str(unit or "").split()).lower()
+    return _UNIT_ALIASES.get(text, text)
+
+
 def _num_equal(actual: Any, expected: Any, tolerance: float) -> bool:
     try:
         a, e = float(actual), float(expected)
@@ -442,7 +498,7 @@ def check_answer_against_expected(answer: Any, expected: dict[str, Any]) -> list
                 if not isinstance(gv, dict):
                     errors.append(f"records[{i}].values[{j}]: отсутствует")
                     continue
-                if str(gv.get("unit", "")).strip() != str(wv.get("unit", "")).strip():
+                if normalize_unit(gv.get("unit")) != normalize_unit(wv.get("unit")):
                     errors.append(
                         f"records[{i}].values[{j}].unit: ожидалось {wv.get('unit')!r}, "
                         f"получено {gv.get('unit')!r}"
@@ -476,11 +532,10 @@ def check_answer_against_expected(answer: Any, expected: dict[str, Any]) -> list
                 f"constraint[{i}] '{name}'.value: ожидалось {c.get('value')!r} "
                 f"(допуск {tol}), получено {got.get('value')!r}"
             )
-        want_unit = str(c.get("unit", "")).strip()
-        got_unit = str(got.get("unit", "")).strip()
-        if want_unit != got_unit:
+        if normalize_unit(c.get("unit")) != normalize_unit(got.get("unit")):
             errors.append(
-                f"constraint[{i}] '{name}'.unit: ожидалось {want_unit!r}, получено {got_unit!r}"
+                f"constraint[{i}] '{name}'.unit: ожидалось {c.get('unit')!r}, "
+                f"получено {got.get('unit')!r}"
             )
     return errors
 
