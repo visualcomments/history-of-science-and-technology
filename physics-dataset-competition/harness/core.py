@@ -463,7 +463,15 @@ def check_answer_against_expected(answer: Any, expected: dict[str, Any]) -> list
     by_name: dict[str, dict[str, Any]] = {}
     for v in got_values:
         if isinstance(v, dict) and isinstance(v.get("name"), str):
-            by_name.setdefault(v["name"], v)
+            # Два значения с одним именем — ответ неоднозначен: нельзя угадать,
+            # какое из них проверять, а агенту нельзя проходить по «удобному».
+            if v["name"] in by_name:
+                errors.append(
+                    f"values: величина '{v['name']}' указана несколько раз — "
+                    "ответ должен содержать одно значение на имя"
+                )
+                continue
+            by_name[v["name"]] = v
     for i, c in enumerate(constraints):
         name = c.get("name")
         got = by_name.get(name)
