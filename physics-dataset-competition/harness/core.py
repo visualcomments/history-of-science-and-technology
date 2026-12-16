@@ -36,6 +36,14 @@ MAX_ANSWER_BYTES = 512 * 1024  # лимит размера ответа аген
 RECORD_ID_RE = re.compile(r"^[A-Z]{2,6}-[0-9A-F]{8,}$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# Точечный якорь локатора: страница, строка, рисунок, таблица (`#L3`,
+# `#page=12`, `#figure=2&axis=y`). Якорь уровня документа/раздела — грубый.
+POINT_ANCHOR_RE = re.compile(
+    r"(?:^|[#&;])(?:page|p|line|l|figure|fig|table|tab)\s*[=.:]?\s*\d",
+    re.IGNORECASE,
+)
+CONFIDENCE_HIGH = "high"
+CONFIDENCE_LOW = "low"
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{4,64}$")
 CASE_ID_RE = SESSION_ID_RE
 
@@ -284,6 +292,24 @@ def validate_case(case: Any) -> list[str]:
 # --- валидация записи (эквивалент configs/schema/record.schema.json) ----------
 
 
+def value_confidence(value: Any) -> str:
+    """Уверенность значения по его локатору.
+
+    Локатор — `документ#якорь`. Точка (страница, строка, рисунок, таблица)
+    подтверждает, что число найдено в конкретном месте — `high`. Якорь уровня
+    документа/раздела или отсутствие локатора — `low`: результат требует
+    проверки эксперта.
+    """
+    if not isinstance(value, dict):
+        return CONFIDENCE_LOW
+    source_ref = value.get("source_ref")
+    location = source_ref.get("location") if isinstance(source_ref, dict) else None
+    if not isinstance(location, str) or "#" not in location:
+        return CONFIDENCE_LOW
+    anchor = location.split("#", 1)[1]
+    return CONFIDENCE_HIGH if POINT_ANCHOR_RE.search(anchor) else CONFIDENCE_LOW
+
+
 def validate_record(rec: Any) -> list[str]:
     """Проверить запись по схеме и координаты значений для ревью в harness."""
     errors: list[str] = []
@@ -390,6 +416,20 @@ def validate_record(rec: Any) -> list[str]:
             "needs-expert",
         }:
             errors.append(f"validation.status недопустим: {val.get('status')!r}")
+        # Без точечного локатора значение остаётся неопределённым и не может
+        # быть принято как факт: статус обязан требовать проверки эксперта.
+        if val.get("status") == "accepted" and isinstance(vals, list):
+            coarse = [
+                f"values[{i}]"
+                for i, v in enumerate(vals)
+                if isinstance(v, dict) and value_confidence(v) != CONFIDENCE_HIGH
+            ]
+            if coarse:
+                errors.append(
+                    "validation.status='accepted' требует точечного локатора "
+                    "(страница, строка, рисунок, таблица): без него значения "
+                    f"{', '.join(coarse)} требуют проверки эксперта"
+                )
     return errors
 
 
@@ -757,4 +797,5 @@ __all__ = [
     "validate_case",
     "validate_cases_file",
     "validate_record",
+    "value_confidence",
 ]
