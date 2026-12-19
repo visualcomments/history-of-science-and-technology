@@ -129,4 +129,4 @@ physics-hf-pr:
 		--repo-id $(if $(REPO_ID),$(REPO_ID),chaotic-good-project/physics-experiment-records) \
 		--revision $(if $(REVISION),$(REVISION),expert/submission) \
 		$(if $(TITLE),--title "$(TITLE)",) \
-		$(if $(PUBLISH),,--dry-run)
+		$(if $(and $(filter 1,$(PUBLISH)),$(filter 1,$(words $(PUBLISH)))),,--dry-run)
