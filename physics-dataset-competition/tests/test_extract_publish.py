@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 MODULE_ROOT = Path(__file__).resolve().parents[1]
 SRC = MODULE_ROOT / "src"
 if str(SRC) not in sys.path:
@@ -75,6 +77,55 @@ def test_build_records_reuses_spec_source_metadata() -> None:
 def test_load_spec_roundtrip() -> None:
     spec = load_spec(FIXTURES / "spec.aero.json")
     assert spec["domain"] == "AERO"
+
+
+@pytest.mark.parametrize(
+    ("content", "layout"),
+    [("", "single"), (" \t\n\u00a0", "inherited"), ("\n" * 9000, "override")],
+)
+def test_empty_source_stops_before_build(
+    tmp_path, monkeypatch, capsys, content, layout
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import extract
+
+    spec = _load("spec.aero.json")
+    empty = tmp_path / "empty.TXT"
+    empty.write_text(content, encoding="utf-8")
+    spec["bronze"]["path"] = str(empty)
+    if layout == "inherited":
+        spec["records"] = [{}]
+    elif layout == "override":
+        valid = tmp_path / "valid.txt"
+        valid.write_text("Text", encoding="utf-8")
+        spec["records"] = [{}, {"bronze": dict(spec["bronze"])}]
+        spec["bronze"]["path"] = str(valid)
+
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    out = tmp_path / "records.jsonl"
+    monkeypatch.setattr(extract, "build_records", lambda _: pytest.fail("build_records"))
+    assert extract.main(["--spec", str(spec_path), "--out", str(out)]) == 2
+    error = json.loads(capsys.readouterr().err)["error"]
+    assert str(empty) in error and "пустой" in error
+    assert not out.exists()
+
+
+def test_nonempty_source_preserves_records(tmp_path, monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import extract
+
+    spec = _load("spec.aero.json")
+    source = tmp_path / "source.txt"
+    source.write_text(" " * 9000 + "Измерение\n", encoding="utf-8")
+    spec["bronze"]["path"] = str(source)
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    out = tmp_path / "records.jsonl"
+    expected, errors = build_records(spec)
+    assert not errors
+    assert extract.main(["--spec", str(spec_path), "--out", str(out)]) == 0
+    assert [json.loads(line) for line in out.read_text().splitlines()] == expected
 
 
 # --- sampling ----------------------------------------------------------------
